@@ -9,11 +9,16 @@ python -m etl_ynab migrate   # apply pending SQL migrations (etl_ynab/sql/*.sql)
 python -m etl_ynab sync      # migrate, then incremental sync
 ```
 
+Configuration is read from environment variables; anything missing is fetched from Infisical when `INFISICAL_IDENTITY_ID` is set (Kubernetes Auth with the pod's ServiceAccount token, REST API, no SDK).
+
 | Env var | Purpose |
 | --- | --- |
-| `WAREHOUSE_DB_URL` | `postgresql://etl:<password>@<host>:5432/warehouse` (required) |
-| `YNAB_API_TOKEN` | YNAB personal access token (sync) |
-| `YNAB_BUDGET_ID` | Budget UUID or `last-used` (default) |
+| `WAREHOUSE_DB_URL` | Full `postgresql://...` URL; overrides the parts below (local runs) |
+| `WAREHOUSE_DB_HOST`, `_PORT` (5432), `_NAME` (warehouse), `_USER` (etl) | Non-secret connection parts |
+| `WAREHOUSE_DB_PASSWORD` | Password; from Infisical `/platform-services/postgres` if unset |
+| `YNAB_API_TOKEN`, `YNAB_BUDGET_ID` (default `last-used`) | From Infisical `/applications/etl-ynab` if unset |
+| `INFISICAL_IDENTITY_ID`, `INFISICAL_PROJECT_SLUG` | Enable the Infisical lookup (machine identity, Kubernetes Auth) |
+| `INFISICAL_URL`, `INFISICAL_ENVIRONMENT` (prod), `INFISICAL_YNAB_PATH`, `INFISICAL_DB_PATH` | Optional overrides; URL defaults to the in-cluster service |
 
 `sync` uses YNAB delta requests (`last_knowledge_of_server`). Upserts into `ynab.transactions` / `ynab.subtransactions` (amounts in milliunits, deletions kept as `deleted = true`) and the new `server_knowledge` (in `etl.sync_state`) commit in one transaction, so runs are incremental and idempotent. Full reload: `DELETE FROM etl.sync_state WHERE pipeline = 'ynab';`.
 

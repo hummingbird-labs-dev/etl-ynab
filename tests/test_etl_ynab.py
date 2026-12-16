@@ -119,3 +119,76 @@ def test_cli_sync_runs_migrate_then_sync(monkeypatch):
         assert cli.main(["sync"]) == 0
     mig.assert_called_once_with(conn)
     sync.assert_called_once_with(conn, "tok", "last-used")
+
+
+class FakeInfisical:
+    def __init__(self):
+        self.calls = []
+
+    def login_kubernetes(self, identity_id, token_path):
+        self.calls.append(("login", identity_id))
+
+    def get_secrets(self, project, environment, path):
+        self.calls.append(("get", project, environment, path))
+        return {
+            "/applications/etl-ynab": {"YNAB_API_TOKEN": "tok", "YNAB_BUDGET_ID": "bud"},
+            "/platform-services/postgres": {"WAREHOUSE_DB_PASSWORD": "p@ss/word"},
+        }[path]
+
+
+INFISICAL_ENV = {
+    "INFISICAL_IDENTITY_ID": "id1",
+    "INFISICAL_PROJECT_SLUG": "proj",
+    "WAREHOUSE_DB_HOST": "db.example",
+}
+
+
+def test_settings_from_infisical_builds_url_with_escaped_password():
+    from etl_ynab import config
+
+    fake = FakeInfisical()
+    s = config.load_settings(INFISICAL_ENV, client=fake)
+    assert s.warehouse_db_url == "postgresql://etl:p%40ss%2Fword@db.example:5432/warehouse"
+    assert (s.ynab_api_token, s.ynab_budget_id) == ("tok", "bud")
+    assert fake.calls[0] == ("login", "id1")
+
+
+def test_env_vars_win_and_skip_infisical():
+    from etl_ynab import config
+
+    fake = FakeInfisical()
+    env = {**INFISICAL_ENV, "YNAB_API_TOKEN": "t", "WAREHOUSE_DB_URL": "postgresql://u:p@h/warehouse"}
+    s = config.load_settings(env, client=fake, need_ynab=True)
+    assert s.warehouse_db_url == "postgresql://u:p@h/warehouse" and s.ynab_api_token == "t"
+    assert [c[3] for c in fake.calls if c[0] == "get"] == ["/applications/etl-ynab"]
+    assert s.ynab_budget_id == "bud"
+
+
+def test_migrate_does_not_need_ynab_secrets_and_missing_values_fail():
+    from etl_ynab import config
+
+    fake = FakeInfisical()
+    s = config.load_settings(INFISICAL_ENV, client=fake, need_ynab=False)
+    assert s.ynab_api_token is None
+    assert [c[3] for c in fake.calls if c[0] == "get"] == ["/platform-services/postgres"]
+    with pytest.raises(SystemExit):
+        config.load_settings({"WAREHOUSE_DB_URL": "postgresql://u:p@h/w"})
+
+
+def test_infisical_client_login_and_read(tmp_path):
+    from etl_ynab.infisical import InfisicalClient, InfisicalError
+
+    jwt = tmp_path / "token"
+    jwt.write_text("sa-jwt\n")
+    session = MagicMock()
+    session.post.return_value = MagicMock(ok=True, json=lambda: {"accessToken": "at"})
+    body = {"secrets": [{"secretKey": "K", "secretValue": "V"}]}
+    session.get.return_value = MagicMock(ok=True, json=lambda: body)
+    c = InfisicalClient("http://inf:8080/", session=session)
+    c.login_kubernetes("id1", str(jwt))
+    assert session.post.call_args.kwargs["json"] == {"identityId": "id1", "jwt": "sa-jwt"}
+    assert c.get_secrets("proj", "prod", "/a") == {"K": "V"}
+    assert session.get.call_args.kwargs["headers"] == {"Authorization": "Bearer at"}
+    session.get.return_value = MagicMock(ok=False, status_code=403)
+    with pytest.raises(InfisicalError):
+        c.get_secrets("proj", "prod", "/a")
