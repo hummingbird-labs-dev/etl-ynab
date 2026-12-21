@@ -2,6 +2,10 @@
 
 YNAB transactions → Postgres `warehouse` database (`ynab` schema). Packaged as a container image and run daily by Airflow (DAG `ynab_transactions` in [airflow-dags](https://github.com/hummingbird-labs-dev/airflow-dags)) as a `KubernetesPodOperator` task in the `jobs` namespace.
 
+## Deployment
+
+CI (main) builds and pushes the image, then applies `deploy/infisical-static-secret.yaml` into the `jobs` namespace. It syncs `/applications/etl-ynab` into Secret `etl-ynab`, which the DAG loads together with the shared `warehouse-db` Secret (owned by the platform repo).
+
 ## CLI
 
 ```bash

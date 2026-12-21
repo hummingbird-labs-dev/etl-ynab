@@ -50,3 +50,12 @@ jobs:
             ${{ env.IMAGE }}:${{ env.MAJOR_MINOR }}.${{ github.run_number }}
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:latest
+
+      # Push deploy of this pipeline's secret sync into `jobs`. The runner's in-cluster service account is
+      # bound to the platform `app-deployer` ClusterRole (infisicalstaticsecrets), so no kubeconfig.
+      - uses: azure/setup-kubectl@v4
+        if: github.event_name == 'push'
+
+      - name: Deploy secret sync
+        if: github.event_name == 'push'
+        run: kubectl apply --server-side --force-conflicts --field-manager=etl-ynab-ci -f deploy/
