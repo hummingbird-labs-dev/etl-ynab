@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from etl_ynab.infisical import SA_TOKEN_PATH, InfisicalClient
 
-DEFAULT_INFISICAL_URL = "http://infisical-infisical-standalone-infisical.platform-services.svc.cluster.local:8080"
+DEFAULT_INFISICAL_URL = "http://10.10.1.102:8080"
 
 
 @dataclass(frozen=True)
