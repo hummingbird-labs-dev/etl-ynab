@@ -4,7 +4,7 @@ YNAB transactions → Postgres `warehouse` database (`ynab` schema). Packaged as
 
 ## Deployment
 
-CI (main) builds and pushes the image, then applies `deploy/infisical-static-secret.yaml` into the `jobs` namespace. It syncs `/applications/etl-ynab` into Secret `etl-ynab`, which the DAG loads together with the shared `warehouse-db` Secret (owned by the platform repo).
+CI (main) builds and pushes the image. The platform repo's sync (`platform-services/jobs/etl-ynab-secrets.yaml`) copies `/applications/etl-ynab` into Secret `etl-ynab`, which the DAG loads together with the shared `warehouse-db` Secret (owned by the platform repo).
 
 ## CLI
 
